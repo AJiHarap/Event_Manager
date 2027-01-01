@@ -69,9 +69,41 @@ const scalePxPerMeter = computed(() => {
 const boardStyle = computed(() => {
   const len = data.value?.room_length_m || 24
   const wid = data.value?.room_width_m || 16
+  const s = scalePxPerMeter.value
   return {
-    width: `${len * scalePxPerMeter.value}px`,
-    height: `${wid * scalePxPerMeter.value}px`,
+    width: `${len * s}px`,
+    height: `${wid * s}px`,
+    backgroundSize: `${s}px ${s}px`,
+  }
+})
+
+const snapToGrid = ref(true)
+const gridStepM = ref(0.5)
+
+function snapVal(v: number): number {
+  if (!snapToGrid.value) return Number(v.toFixed(2))
+  const step = gridStepM.value
+  return Number((Math.round(v / step) * step).toFixed(2))
+}
+
+const roomGridEstimate = computed(() => {
+  if (!data.value) return null
+  const len = data.value.room_length_m
+  const wid = data.value.room_width_m
+  const stageReserve = 3.5
+  const usableW = Math.max(0, len - 2)
+  const usableH = Math.max(0, wid - stageReserve - 1)
+  const isRound = newTable.value.shape === 'round'
+  const cellW = (isRound ? 1.8 : 2.4) + 1.4
+  const cellH = (isRound ? 1.8 : 1.1) + 1.4
+  const cols = Math.max(0, Math.floor(usableW / cellW))
+  const rows = Math.max(0, Math.floor(usableH / cellH))
+  return {
+    len,
+    wid,
+    cols,
+    rows,
+    maxTables: cols * rows,
   }
 })
 
@@ -203,8 +235,8 @@ function onDragMove(e: PointerEvent) {
   const dy = (e.clientY - dragState.value.startClientY) / scalePxPerMeter.value
   const tw = t.shape === 'round' ? Math.max(t.width_m, t.height_m) : t.width_m
   const th = t.shape === 'round' ? Math.max(t.width_m, t.height_m) : t.height_m
-  const nextX = Math.max(0, Math.min(data.value.room_length_m - tw, Number((dragState.value.startX + dx).toFixed(2))))
-  const nextY = Math.max(0, Math.min(data.value.room_width_m - th, Number((dragState.value.startY + dy).toFixed(2))))
+  const nextX = Math.max(0, Math.min(data.value.room_length_m - tw, snapVal(dragState.value.startX + dx)))
+  const nextY = Math.max(0, Math.min(data.value.room_width_m - th, snapVal(dragState.value.startY + dy)))
 
   if (!overlapsAny(nextX, nextY, tw, th, t.id)) {
     t.x_m = nextX
@@ -213,6 +245,53 @@ function onDragMove(e: PointerEvent) {
     t.x_m = nextX
   } else if (!overlapsAny(t.x_m, nextY, tw, th, t.id)) {
     t.y_m = nextY
+  }
+}
+
+async function arrangeTablesToGrid() {
+  if (!data.value || !data.value.tables.length) return
+  busy.value = true
+  error.value = ''
+  message.value = ''
+  const maxW = data.value.room_length_m
+  let x = 1.5
+  let y = 4.0
+  let rowMaxH = 0
+  const gap = 1.0
+  const updates: Array<Promise<unknown>> = []
+
+  const sorted = [...data.value.tables].sort((a, b) => {
+    if (a.is_vip !== b.is_vip) return a.is_vip ? -1 : 1
+    return a.label.localeCompare(b.label)
+  })
+
+  for (const t of sorted) {
+    const tw = t.shape === 'round' ? Math.max(t.width_m, t.height_m) : t.width_m
+    const th = t.shape === 'round' ? Math.max(t.width_m, t.height_m) : t.height_m
+    if (x + tw + 1.0 > maxW && x > 1.5) {
+      x = 1.5
+      y = Number((y + rowMaxH + gap).toFixed(2))
+      rowMaxH = 0
+    }
+    t.x_m = snapVal(x)
+    t.y_m = snapVal(y)
+    updates.push(
+      apiFetch(`/events/${eventId.value}/tables/${t.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ x_m: t.x_m, y_m: t.y_m }),
+      }),
+    )
+    x += tw + gap
+    rowMaxH = Math.max(rowMaxH, th)
+  }
+
+  try {
+    await Promise.all(updates)
+    message.value = `${sorted.length} meja berhasil dirapikan ke grid (VIP di baris depan).`
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : 'Sebagian posisi meja gagal disimpan'
+  } finally {
+    busy.value = false
   }
 }
 
@@ -453,10 +532,30 @@ onMounted(loadSeating)
       <!-- Interactive Floor Plan -->
       <div class="card" style="overflow-x: auto;">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem; flex-wrap: wrap; gap: 0.5rem;">
-          <span style="font-size: 0.86rem; color: var(--muted);">
-            {{ canManage ? 'Geser (drag) meja untuk mengatur posisi. Klik meja untuk mengatur kursi.' : 'Klik meja untuk melihat daftar tamu.' }}
-          </span>
-          <div style="display: flex; gap: 0.5rem; font-size: 0.8rem;">
+          <div style="font-size: 0.84rem; color: var(--muted); display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+            <span>1 kotak = <strong>1×1 m</strong></span>
+            <span v-if="roomGridEstimate">
+              · Kapasitas grid: ~<strong>{{ roomGridEstimate.maxTables }} meja</strong> ({{ roomGridEstimate.cols }}×{{ roomGridEstimate.rows }})
+            </span>
+            <label v-if="canManage" style="display: inline-flex; align-items: center; gap: 0.35rem; color: var(--text);">
+              <input v-model="snapToGrid" type="checkbox" />
+              Snap grid
+            </label>
+            <select v-if="canManage && snapToGrid" v-model.number="gridStepM" style="width: auto; padding: 0.2rem 0.45rem; font-size: 0.8rem;">
+              <option :value="0.5">0.5 m</option>
+              <option :value="1">1 m</option>
+            </select>
+          </div>
+          <div style="display: flex; gap: 0.45rem; align-items: center; flex-wrap: wrap;">
+            <button
+              v-if="canManage && data.tables.length"
+              type="button"
+              class="btn btn-secondary btn-sm"
+              :disabled="busy"
+              @click="arrangeTablesToGrid"
+            >
+              Rapikan ke Grid
+            </button>
             <span class="badge badge-warn">VIP</span>
             <span class="badge badge-primary">Reguler</span>
           </div>
