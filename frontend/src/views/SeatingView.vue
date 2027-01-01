@@ -77,14 +77,44 @@ const boardStyle = computed(() => {
 
 function tableStyle(t: TableWithSeats) {
   const s = scalePxPerMeter.value
+  if (t.shape === 'round') {
+    const size = Math.max(58, Math.max(t.width_m, t.height_m) * s)
+    return {
+      left: `${t.x_m * s}px`,
+      top: `${t.y_m * s}px`,
+      width: `${size}px`,
+      height: `${size}px`,
+      borderRadius: '50%',
+      transform: `rotate(${t.rotation_deg}deg)`,
+    }
+  }
   return {
     left: `${t.x_m * s}px`,
     top: `${t.y_m * s}px`,
-    width: `${Math.max(54, t.width_m * s)}px`,
-    height: `${Math.max(42, t.height_m * s)}px`,
-    borderRadius: t.shape === 'round' ? '50%' : '8px',
+    width: `${Math.max(58, t.width_m * s)}px`,
+    height: `${Math.max(44, t.height_m * s)}px`,
+    borderRadius: '8px',
     transform: `rotate(${t.rotation_deg}deg)`,
   }
+}
+
+function overlapsAny(x: number, y: number, w: number, h: number, ignoreId?: string): boolean {
+  if (!data.value) return false
+  const pad = 0.25
+  for (const other of data.value.tables) {
+    if (other.id === ignoreId) continue
+    const ow = other.shape === 'round' ? Math.max(other.width_m, other.height_m) : other.width_m
+    const oh = other.shape === 'round' ? Math.max(other.width_m, other.height_m) : other.height_m
+    if (
+      x < other.x_m + ow + pad &&
+      x + w + pad > other.x_m &&
+      y < other.y_m + oh + pad &&
+      y + h + pad > other.y_m
+    ) {
+      return true
+    }
+  }
+  return false
 }
 
 async function loadSeating() {
@@ -109,9 +139,22 @@ async function addTable() {
   error.value = ''
   message.value = ''
   try {
-    const count = data.value?.tables.length || 0
-    const col = count % 5
-    const row = Math.floor(count / 5)
+    const maxW = data.value?.room_length_m || 24
+    const maxH = data.value?.room_width_m || 16
+    const tw = newTable.value.shape === 'round' ? 1.8 : 2.4
+    const th = newTable.value.shape === 'round' ? 1.8 : 1.1
+    let spawnX = 1.5
+    let spawnY = 4.0
+    let found = false
+    for (let y = 4.0; y <= maxH - th - 0.5 && !found; y += 3.0) {
+      for (let x = 1.5; x <= maxW - tw - 0.5 && !found; x += 3.2) {
+        if (!overlapsAny(x, y, tw, th)) {
+          spawnX = Number(x.toFixed(2))
+          spawnY = Number(y.toFixed(2))
+          found = true
+        }
+      }
+    }
     const created = await apiFetch<TableWithSeats>(`/events/${eventId.value}/tables`, {
       method: 'POST',
       body: JSON.stringify({
@@ -119,8 +162,8 @@ async function addTable() {
         shape: newTable.value.shape,
         is_vip: newTable.value.is_vip,
         seat_count: Number(newTable.value.seat_count) || 8,
-        x_m: 1.5 + col * 3.5,
-        y_m: 4.0 + row * 3.0,
+        x_m: spawnX,
+        y_m: spawnY,
       }),
     })
     newTable.value = { label: '', shape: newTable.value.shape, is_vip: false, seat_count: 8 }
@@ -158,8 +201,19 @@ function onDragMove(e: PointerEvent) {
   if (!t) return
   const dx = (e.clientX - dragState.value.startClientX) / scalePxPerMeter.value
   const dy = (e.clientY - dragState.value.startClientY) / scalePxPerMeter.value
-  t.x_m = Math.max(0, Math.min(data.value.room_length_m - t.width_m, Number((dragState.value.startX + dx).toFixed(2))))
-  t.y_m = Math.max(0, Math.min(data.value.room_width_m - t.height_m, Number((dragState.value.startY + dy).toFixed(2))))
+  const tw = t.shape === 'round' ? Math.max(t.width_m, t.height_m) : t.width_m
+  const th = t.shape === 'round' ? Math.max(t.width_m, t.height_m) : t.height_m
+  const nextX = Math.max(0, Math.min(data.value.room_length_m - tw, Number((dragState.value.startX + dx).toFixed(2))))
+  const nextY = Math.max(0, Math.min(data.value.room_width_m - th, Number((dragState.value.startY + dy).toFixed(2))))
+
+  if (!overlapsAny(nextX, nextY, tw, th, t.id)) {
+    t.x_m = nextX
+    t.y_m = nextY
+  } else if (!overlapsAny(nextX, t.y_m, tw, th, t.id)) {
+    t.x_m = nextX
+  } else if (!overlapsAny(t.x_m, nextY, tw, th, t.id)) {
+    t.y_m = nextY
+  }
 }
 
 async function onDragEnd() {
