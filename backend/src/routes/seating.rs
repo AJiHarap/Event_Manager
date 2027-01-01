@@ -649,52 +649,58 @@ pub async fn assign_seat(
     require_event_admin(&state.pool, &user, event_id).await?;
     let ip = extract_client_ip(&headers, &extensions);
 
-    let mut tx = state.pool.begin().await?;
+    let result: Option<(Option<Uuid>,)> = sqlx::query_as(
+        r#"
+        WITH target_seat AS (
+            SELECT id FROM seats WHERE event_id = $1 AND id = $2
+        ),
+        cleared AS (
+            UPDATE guests
+            SET seat_id = NULL, updated_at = now()
+            WHERE event_id = $1
+              AND seat_id = (SELECT id FROM target_seat)
+              AND ($3::uuid IS NULL OR id <> $3::uuid)
+            RETURNING id
+        ),
+        assigned AS (
+            UPDATE guests
+            SET seat_id = (SELECT id FROM target_seat), updated_at = now()
+            WHERE event_id = $1
+              AND $3::uuid IS NOT NULL
+              AND id = $3::uuid
+              AND EXISTS (SELECT 1 FROM target_seat)
+            RETURNING id
+        )
+        SELECT (SELECT id FROM target_seat) AS seat_id
+        "#,
+    )
+    .bind(event_id)
+    .bind(payload.seat_id)
+    .bind(payload.guest_id)
+    .fetch_optional(&state.pool)
+    .await?;
 
-    let seat_exists: Option<Uuid> =
-        sqlx::query_scalar("SELECT id FROM seats WHERE event_id = $1 AND id = $2")
-            .bind(event_id)
-            .bind(payload.seat_id)
-            .fetch_optional(&mut *tx)
-            .await?;
-    if seat_exists.is_none() {
+    if result.and_then(|r| r.0).is_none() {
         return Err(AppError::NotFound("Kursi tidak ditemukan".to_string()));
     }
 
-    // Clear anyone currently occupying this seat
-    sqlx::query("UPDATE guests SET seat_id = NULL, updated_at = now() WHERE event_id = $1 AND seat_id = $2")
-        .bind(event_id)
-        .bind(payload.seat_id)
-        .execute(&mut *tx)
-        .await?;
-
-    if let Some(guest_id) = payload.guest_id {
-        let updated = sqlx::query(
-            "UPDATE guests SET seat_id = $3, updated_at = now() WHERE event_id = $1 AND id = $2",
+    let pool_clone = state.pool.clone();
+    let actor_id = user.id;
+    let seat_id_str = payload.seat_id.to_string();
+    let guest_id_opt = payload.guest_id;
+    tokio::spawn(async move {
+        write_audit_log(
+            &pool_clone,
+            Some(actor_id),
+            Some(event_id),
+            "seat.assigned",
+            "seat",
+            Some(&seat_id_str),
+            Some(ip),
+            json!({ "guest_id": guest_id_opt }),
         )
-        .bind(event_id)
-        .bind(guest_id)
-        .bind(payload.seat_id)
-        .execute(&mut *tx)
-        .await?;
-        if updated.rows_affected() == 0 {
-            return Err(AppError::NotFound("Tamu tidak ditemukan".to_string()));
-        }
-    }
-
-    tx.commit().await?;
-
-    write_audit_log(
-        &state.pool,
-        Some(user.id),
-        Some(event_id),
-        "seat.assigned",
-        "seat",
-        Some(&payload.seat_id.to_string()),
-        Some(ip),
-        json!({ "guest_id": payload.guest_id }),
-    )
-    .await;
+        .await;
+    });
 
     Ok(Json(StatusOk { ok: true }))
 }

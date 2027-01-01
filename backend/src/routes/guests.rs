@@ -189,17 +189,23 @@ pub async fn create_guest(
     .fetch_one(&state.pool)
     .await?;
 
-    write_audit_log(
-        &state.pool,
-        Some(user.id),
-        Some(event_id),
-        "guest.create",
-        "guest",
-        Some(&id.to_string()),
-        Some(ip),
-        json!({ "category": category }),
-    )
-    .await;
+    let pool_clone = state.pool.clone();
+    let actor_id = user.id;
+    let id_str = id.to_string();
+    let cat_clone = category.clone();
+    tokio::spawn(async move {
+        write_audit_log(
+            &pool_clone,
+            Some(actor_id),
+            Some(event_id),
+            "guest.create",
+            "guest",
+            Some(&id_str),
+            Some(ip),
+            json!({ "category": cat_clone }),
+        )
+        .await;
+    });
 
     Ok((
         StatusCode::CREATED,

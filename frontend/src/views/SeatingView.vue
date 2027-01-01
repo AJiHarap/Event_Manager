@@ -115,8 +115,11 @@ async function addTable() {
       }),
     })
     newTable.value = { label: '', shape: newTable.value.shape, is_vip: false, seat_count: 8 }
+    if (data.value) {
+      data.value.tables.push(created)
+      data.value.total_seats += created.seat_count
+    }
     message.value = `Meja "${created.label}" ditambahkan.`
-    await loadSeating()
     selectedTableId.value = created.id
   } catch (err) {
     error.value = err instanceof Error ? err.message : 'Gagal menambah meja'
@@ -174,10 +177,27 @@ async function removeTable(t: TableWithSeats) {
   message.value = ''
   try {
     await apiFetch(`/events/${eventId.value}/tables/${t.id}`, { method: 'DELETE' })
+    if (data.value) {
+      let freed = 0
+      for (const s of t.seats) {
+        if (s.guest_id && s.guest_name) {
+          freed += 1
+          data.value.unassigned_guests.push({
+            id: s.guest_id,
+            full_name: s.guest_name,
+            institution: s.guest_institution,
+            category: s.guest_category || 'regular',
+            invitation_code: '',
+          })
+        }
+      }
+      data.value.tables = data.value.tables.filter((x) => x.id !== t.id)
+      data.value.total_seats = Math.max(0, data.value.total_seats - t.seat_count)
+      data.value.occupied_seats = Math.max(0, data.value.occupied_seats - freed)
+    }
     message.value = `Meja "${t.label}" dihapus.`
     selectedTableId.value = null
     selectedSeat.value = null
-    await loadSeating()
   } catch (err) {
     error.value = err instanceof Error ? err.message : 'Gagal menghapus meja'
   } finally {
@@ -186,23 +206,60 @@ async function removeTable(t: TableWithSeats) {
 }
 
 async function assignSelectedSeat(guestId: string | null) {
-  if (!selectedSeat.value) return
+  if (!selectedSeat.value || !data.value) return
+  const seat = selectedSeat.value
+  const prevSeat = { ...seat }
+  const prevOccupied = data.value.occupied_seats
+  const prevUnassigned = [...data.value.unassigned_guests]
+
+  // Apply optimistic local update for instant responsiveness
+  if (prevSeat.guest_id && prevSeat.guest_name) {
+    data.value.unassigned_guests.push({
+      id: prevSeat.guest_id,
+      full_name: prevSeat.guest_name,
+      institution: prevSeat.guest_institution,
+      category: prevSeat.guest_category || 'regular',
+      invitation_code: '',
+    })
+    data.value.occupied_seats = Math.max(0, data.value.occupied_seats - 1)
+  }
+
+  if (guestId) {
+    const idx = data.value.unassigned_guests.findIndex((g) => g.id === guestId)
+    if (idx !== -1) {
+      const g = data.value.unassigned_guests.splice(idx, 1)[0]
+      seat.guest_id = g.id
+      seat.guest_name = g.full_name
+      seat.guest_category = g.category
+      seat.guest_institution = g.institution
+      data.value.occupied_seats += 1
+    }
+  } else {
+    seat.guest_id = null
+    seat.guest_name = null
+    seat.guest_category = null
+    seat.guest_institution = null
+  }
+
+  const pendingSeatId = seat.id
+  guestToAssign.value = ''
   busy.value = true
   error.value = ''
   message.value = ''
+
   try {
     await apiFetch(`/events/${eventId.value}/seats/assign`, {
       method: 'POST',
-      body: JSON.stringify({ seat_id: selectedSeat.value.id, guest_id: guestId }),
+      body: JSON.stringify({ seat_id: pendingSeatId, guest_id: guestId }),
     })
     message.value = guestId ? 'Kursi berhasil diisi.' : 'Kursi dikosongkan.'
-    guestToAssign.value = ''
-    await loadSeating()
-    if (selectedTableId.value && selectedSeat.value) {
-      const t = data.value?.tables.find((x) => x.id === selectedTableId.value)
-      selectedSeat.value = t?.seats.find((s) => s.id === selectedSeat.value?.id) || null
-    }
   } catch (err) {
+    // Roll back on failure
+    Object.assign(seat, prevSeat)
+    if (data.value) {
+      data.value.occupied_seats = prevOccupied
+      data.value.unassigned_guests = prevUnassigned
+    }
     error.value = err instanceof Error ? err.message : 'Gagal menetapkan kursi'
   } finally {
     busy.value = false

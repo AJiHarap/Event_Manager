@@ -22,6 +22,7 @@ const categoryFilter = ref('')
 const sortBy = ref('full_name')
 const sortDir = ref('asc')
 const loading = ref(false)
+const savingGuest = ref(false)
 const error = ref('')
 const message = ref('')
 
@@ -61,8 +62,9 @@ async function loadAll() {
 async function addGuest() {
   error.value = ''
   message.value = ''
+  savingGuest.value = true
   try {
-    await apiFetch<GuestItem>(`/events/${eventId.value}/guests`, {
+    const created = await apiFetch<GuestItem>(`/events/${eventId.value}/guests`, {
       method: 'POST',
       body: JSON.stringify({
         full_name: form.value.full_name,
@@ -72,22 +74,37 @@ async function addGuest() {
         notes: form.value.notes || null,
       }),
     })
-    message.value = 'Tamu berhasil ditambahkan.'
-    form.value = { full_name: '', institution: '', category: 'regular', phone: '', notes: '' }
-    await loadAll()
+    // Update list immediately without re-fetching event & full guest list
+    const matchesCat = !categoryFilter.value || categoryFilter.value === created.category
+    const q = search.value.trim().toLowerCase()
+    const matchesSearch =
+      !q ||
+      created.full_name.toLowerCase().includes(q) ||
+      (created.institution || '').toLowerCase().includes(q) ||
+      created.invitation_code.toLowerCase().includes(q)
+    if (matchesCat && matchesSearch) {
+      guests.value = [created, ...guests.value]
+    }
+    message.value = `Tamu "${created.full_name}" berhasil ditambahkan.`
+    form.value = { full_name: '', institution: '', category: form.value.category, phone: '', notes: '' }
   } catch (err) {
     error.value = err instanceof Error ? err.message : 'Gagal menambah tamu'
+  } finally {
+    savingGuest.value = false
   }
 }
 
 async function removeGuest(id: string) {
   error.value = ''
   message.value = ''
+  const previous = guests.value
+  // Optimistic removal for instant feel
+  guests.value = guests.value.filter((g) => g.id !== id)
   try {
     await apiFetch(`/events/${eventId.value}/guests/${id}`, { method: 'DELETE' })
     message.value = 'Tamu dihapus.'
-    await loadAll()
   } catch (err) {
+    guests.value = previous
     error.value = err instanceof Error ? err.message : 'Gagal menghapus tamu'
   }
 }
@@ -208,7 +225,10 @@ onMounted(loadAll)
             <input id="g-phone" v-model="form.phone" type="text" />
           </div>
         </div>
-        <button type="submit" class="btn">Tambah Tamu</button>
+        <button type="submit" class="btn" :disabled="savingGuest">
+          <span v-if="savingGuest" class="spinner spinner-sm spinner-light"></span>
+          <span>{{ savingGuest ? 'Menyimpan...' : 'Tambah Tamu' }}</span>
+        </button>
       </form>
     </div>
 
