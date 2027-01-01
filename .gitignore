@@ -1,0 +1,16 @@
+.env
+.env*
+!.env.example
+!deploy/.env.prod.example
+.vercel
+target/
+storage/
+frontend/node_modules/
+frontend/dist/
+*.tsbuildinfo
+*.log
+*.pdf
+*.xlsx
+*.dump
+*.age
+*.gpg

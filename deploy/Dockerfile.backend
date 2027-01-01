@@ -1,0 +1,43 @@
+# Multi-stage build for Meja Tamu backend (Rust / Axum)
+FROM rust:1-slim-bookworm AS builder
+
+WORKDIR /app
+
+# Copy manifests first to cache dependency compilation
+COPY Cargo.toml Cargo.lock ./
+COPY backend/Cargo.toml backend/Cargo.toml
+COPY backend/migrations backend/migrations
+
+# Create dummy targets for dependency caching
+RUN mkdir -p backend/src && \
+    echo "fn main() {}" > backend/src/main.rs && \
+    echo "" > backend/src/lib.rs && \
+    cargo build --release --locked --bin meja-tamu-backend && \
+    rm -rf backend/src
+
+# Copy actual backend source and build release binary
+COPY backend/src backend/src
+RUN touch backend/src/main.rs backend/src/lib.rs && \
+    cargo build --release --locked --bin meja-tamu-backend
+
+# Runtime stage (minimal, non-root)
+FROM debian:bookworm-slim AS runtime
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends ca-certificates curl && \
+    rm -rf /var/lib/apt/lists/* && \
+    groupadd --system --gid 10001 meja && \
+    useradd --system --uid 10001 --gid meja --no-create-home --shell /usr/sbin/nologin meja
+
+COPY --from=builder /app/target/release/meja-tamu-backend /usr/local/bin/meja-tamu-backend
+
+USER meja
+EXPOSE 8080
+
+ENV BIND_ADDR=0.0.0.0:8080 \
+    RUST_LOG=info
+
+HEALTHCHECK --interval=15s --timeout=5s --start-period=15s --retries=3 \
+    CMD curl -fsS http://127.0.0.1:8080/api/health || exit 1
+
+ENTRYPOINT ["/usr/local/bin/meja-tamu-backend"]

@@ -1,0 +1,55 @@
+[package]
+name = "meja-tamu-backend"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+aes-gcm = "0.10"
+argon2 = "0.5"
+async-trait = "0.1"
+axum = { version = "0.8", features = ["json", "query", "macros", "multipart"] }
+axum-login = "0.19"
+base64 = "0.22"
+calamine = "0.41"
+chrono = { version = "0.4", features = ["serde"] }
+csv = "1.3"
+dotenvy = "0.15"
+hex = "0.4"
+http = "1"
+ipnetwork = "0.20"
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+rand = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+sqlx = { version = "0.8", default-features = false, features = [
+    "runtime-tokio",
+    "tls-rustls",
+    "postgres",
+    "uuid",
+    "chrono",
+    "json",
+    "ipnetwork",
+    "migrate",
+    "macros",
+] }
+subtle = "2"
+thiserror = "2"
+time = "0.3"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "time"] }
+totp-rs = { version = "5", features = ["otpauth"] }
+tower = "0.5"
+tower-http = { version = "0.6", features = ["cors", "trace", "limit"] }
+tower-sessions = { version = "0.15", features = ["signed"] }
+tower-sessions-sqlx-store = { version = "0.15", features = ["postgres"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+
+[dev-dependencies]
+http-body-util = "0.1"
+tower = { version = "0.5", features = ["util"] }

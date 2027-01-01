@@ -1,0 +1,45 @@
+# Vercel Container Image for Meja Tamu backend (Rust / Axum)
+# Build context: repository root (configured via "root": "." in vercel.json)
+FROM rust:1-slim-bookworm AS builder
+
+WORKDIR /app
+
+# Cache dependencies first
+COPY Cargo.toml Cargo.lock ./
+COPY backend/Cargo.toml backend/Cargo.toml
+COPY backend/migrations backend/migrations
+
+RUN mkdir -p backend/src && \
+    echo "fn main() {}" > backend/src/main.rs && \
+    echo "" > backend/src/lib.rs && \
+    cargo build --release --locked --bin meja-tamu-backend && \
+    rm -rf backend/src
+
+# Build real backend binary
+COPY backend/src backend/src
+RUN touch backend/src/main.rs backend/src/lib.rs && \
+    cargo build --release --locked --bin meja-tamu-backend
+
+# Minimal non-root runtime
+FROM debian:bookworm-slim AS runtime
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends ca-certificates && \
+    rm -rf /var/lib/apt/lists/* && \
+    groupadd --system --gid 10001 meja && \
+    useradd --system --uid 10001 --gid meja --no-create-home --shell /usr/sbin/nologin meja
+
+COPY --from=builder /app/target/release/meja-tamu-backend /usr/local/bin/meja-tamu-backend
+
+USER meja
+
+# Vercel Container Image Functions route HTTP traffic to port 80 (or $PORT)
+ENV BIND_ADDR=0.0.0.0:80 \
+    PORT=80 \
+    COOKIE_SECURE=true \
+    RUN_MIGRATIONS=false \
+    RUST_LOG=info
+
+EXPOSE 80
+
+ENTRYPOINT ["/usr/local/bin/meja-tamu-backend"]

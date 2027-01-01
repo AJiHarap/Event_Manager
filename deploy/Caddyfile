@@ -1,0 +1,14 @@
+# Optional Caddy reverse proxy with automatic HTTPS.
+# Replace app.example.com with your real domain pointing to this server.
+# Caddy forwards traffic to the frontend container bound at 127.0.0.1:8088.
+
+app.example.com {
+    encode zstd gzip
+
+    header {
+        Strict-Transport-Security "max-age=63072000; includeSubDomains"
+        -Server
+    }
+
+    reverse_proxy 127.0.0.1:8088
+}
