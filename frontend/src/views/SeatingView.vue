@@ -24,6 +24,7 @@ const message = ref('')
 const selectedTableId = ref<string | null>(null)
 const selectedSeat = ref<SeatInfo | null>(null)
 const guestToAssign = ref('')
+const allowNonVipOnVipTable = ref(false)
 const templateName = ref('')
 
 const newTable = ref({
@@ -46,6 +47,14 @@ const dragState = ref<{
 const selectedTable = computed(() =>
   data.value?.tables.find((t) => t.id === selectedTableId.value) || null,
 )
+
+const selectableUnassignedGuests = computed(() => {
+  const list = data.value?.unassigned_guests || []
+  if (selectedTable.value?.is_vip && !allowNonVipOnVipTable.value) {
+    return list.filter((g) => g.category === 'vvip' || g.category === 'vip')
+  }
+  return list
+})
 
 const fillPercent = computed(() => {
   if (!data.value || data.value.total_seats === 0) return 0
@@ -467,12 +476,31 @@ onMounted(loadSeating)
 
           <div v-if="selectedSeat && canManage" style="padding-top: 0.75rem; border-top: 1px solid var(--border);">
             <h4 style="margin: 0 0 0.4rem;">Atur Kursi {{ selectedSeat.label }}</h4>
+            <label
+              v-if="selectedTable.is_vip"
+              style="display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.8rem; color: var(--muted); margin-bottom: 0.45rem;"
+            >
+              <input v-model="allowNonVipOnVipTable" type="checkbox" />
+              Izinkan tamu non-VIP (override manual)
+            </label>
             <select v-model="guestToAssign" style="margin-bottom: 0.5rem;">
-              <option value="">-- Pilih tamu belum dapat kursi --</option>
-              <option v-for="g in data.unassigned_guests" :key="g.id" :value="g.id">
+              <option value="">
+                {{
+                  selectedTable.is_vip && !allowNonVipOnVipTable
+                    ? '-- Pilih tamu VVIP/VIP --'
+                    : '-- Pilih tamu belum dapat kursi --'
+                }}
+              </option>
+              <option v-for="g in selectableUnassignedGuests" :key="g.id" :value="g.id">
                 {{ g.full_name }} ({{ g.category.toUpperCase() }})
               </option>
             </select>
+            <p
+              v-if="selectedTable.is_vip && !allowNonVipOnVipTable && selectableUnassignedGuests.length === 0"
+              style="font-size: 0.8rem; color: var(--warn); margin: -0.2rem 0 0.5rem;"
+            >
+              Tidak ada tamu VVIP/VIP yang belum mendapat kursi.
+            </p>
             <div style="display: flex; gap: 0.4rem;">
               <button
                 type="button"

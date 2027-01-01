@@ -774,13 +774,12 @@ pub async fn auto_assign_seats(
             }
         } else if !reg_pool.is_empty() {
             Some(reg_pool.remove(0))
-        } else if !vip_pool.is_empty() {
-            Some(vip_pool.remove(0))
         } else {
+            // Do NOT place regular/media/committee guests into VIP tables during auto-assign.
             None
         };
 
-        let Some(seat_id) = seat_opt else { break };
+        let Some(seat_id) = seat_opt else { continue };
 
         sqlx::query("UPDATE guests SET seat_id = $3, updated_at = now() WHERE event_id = $1 AND id = $2")
             .bind(event_id)
