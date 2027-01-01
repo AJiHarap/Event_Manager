@@ -25,7 +25,10 @@ use time::Duration;
 use crate::auth::backend::PgAuthBackend;
 use crate::config::AppConfig;
 use crate::middleware::{security_headers, RateLimiter};
-use crate::routes::{audit, auth as auth_routes, events, guests, health, users};
+use crate::routes::{
+    audit, auth as auth_routes, checkins, events, guests, health, invitations, seating, users,
+    venues,
+};
 
 #[derive(Clone)]
 pub struct AppState {
@@ -86,11 +89,42 @@ pub async fn build_app(state: AppState) -> Result<Router, String> {
         .route("/users/{id}/events", put(users::replace_user_events))
         .route("/audit-logs", get(audit::list_audit_logs))
         .route("/rooms", get(events::list_room_options))
+        .route("/hotels", get(venues::list_hotels).post(venues::create_hotel))
+        .route("/hotels/{hotel_id}", patch(venues::update_hotel).delete(venues::delete_hotel))
+        .route("/hotels/{hotel_id}/rooms", post(venues::create_room))
+        .route("/rooms/{room_id}", patch(venues::update_room).delete(venues::delete_room))
+        .route("/rooms/{room_id}/templates", get(seating::list_room_templates))
         .route("/events", get(events::list_events).post(events::create_event))
         .route("/events/lookup", post(events::lookup_event_by_code))
         .route("/events/{event_id}", get(events::get_event).patch(events::update_event))
         .route("/events/{event_id}/duplicate", post(events::duplicate_event))
         .route("/events/{event_id}/archive", post(events::archive_event))
+        .route("/events/{event_id}/seating", get(seating::get_seating))
+        .route("/events/{event_id}/stage", put(seating::update_stage))
+        .route("/events/{event_id}/tables", post(seating::create_table))
+        .route(
+            "/events/{event_id}/tables/{table_id}",
+            patch(seating::update_table).delete(seating::delete_table),
+        )
+        .route("/events/{event_id}/seats/assign", post(seating::assign_seat))
+        .route("/events/{event_id}/seats/auto-assign", post(seating::auto_assign_seats))
+        .route("/events/{event_id}/save-template", post(seating::save_layout_template))
+        .route(
+            "/events/{event_id}/invitation-design",
+            get(invitations::get_design).put(invitations::update_design),
+        )
+        .route(
+            "/events/{event_id}/invitations/batch",
+            get(invitations::get_batch_invitations),
+        )
+        .route(
+            "/events/{event_id}/checkins",
+            get(checkins::get_checkins).post(checkins::perform_checkin),
+        )
+        .route(
+            "/events/{event_id}/checkins/{guest_id}",
+            axum::routing::delete(checkins::undo_checkin),
+        )
         .route("/events/{event_id}/guests", get(guests::list_guests).post(guests::create_guest))
         .route(
             "/events/{event_id}/guests/import",

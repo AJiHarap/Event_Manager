@@ -37,7 +37,7 @@ const roleLabel = computed(() => {
     </div>
 
     <div class="grid-cards">
-      <div v-if="auth.isSuperAdmin" class="card">
+      <div v-if="auth.isSuperAdmin" class="card card-interactive">
         <h3>Kelola Akun</h3>
         <p style="font-size: 0.9rem; color: var(--muted);">
           Buat akun admin/petugas, reset 2FA, aktifkan/nonaktifkan, dan lihat audit log.
@@ -45,7 +45,15 @@ const roleLabel = computed(() => {
         <RouterLink to="/users" class="btn btn-sm">Buka</RouterLink>
       </div>
 
-      <div class="card">
+      <div v-if="auth.isSuperAdmin" class="card card-interactive">
+        <h3>Venue &amp; Ruangan</h3>
+        <p style="font-size: 0.9rem; color: var(--muted);">
+          Kelola daftar hotel/gedung, ukuran ruangan (P×L m), dan status verifikasi lapangan.
+        </p>
+        <RouterLink to="/venues" class="btn btn-sm">Buka</RouterLink>
+      </div>
+
+      <div class="card card-interactive">
         <h3>Event &amp; Tamu</h3>
         <p style="font-size: 0.9rem; color: var(--muted);">
           Buat/duplikasi/arsipkan event, buka dengan kode event, kelola tamu VIP, dan import Excel/CSV tamu.
@@ -53,20 +61,28 @@ const roleLabel = computed(() => {
         <RouterLink to="/events" class="btn btn-sm">Buka</RouterLink>
       </div>
 
-      <div class="card">
-        <h3>Venue &amp; Denah Kursi</h3>
+      <div class="card card-interactive">
+        <h3>Denah &amp; Kursi</h3>
         <p style="font-size: 0.9rem; color: var(--muted);">
-          Akan tersedia pada <strong>Fase 3</strong>: 4 venue Bengkulu (unverified), drag-and-drop meja &amp; kursi.
+          Pilih event lalu atur posisi meja drag-and-drop, tetapkan kursi tamu, atau gunakan Auto-Assign VIP.
         </p>
-        <span class="badge">Fase 3</span>
+        <RouterLink to="/events" class="btn btn-secondary btn-sm">Pilih Event</RouterLink>
       </div>
 
-      <div class="card">
-        <h3>Check-in &amp; Undangan</h3>
+      <div class="card card-interactive">
+        <h3>Desain Undangan &amp; QR</h3>
         <p style="font-size: 0.9rem; color: var(--muted);">
-          Scan QR (<strong>Fase 4</strong>) dan desainer undangan + cetak PDF A4 (<strong>Fase 5</strong>).
+          Kustomisasi kartu undangan Bank Indonesia dan cetak PDF A4 berisi QR Code unik tiap tamu.
         </p>
-        <span class="badge">Fase 4–5</span>
+        <RouterLink to="/events" class="btn btn-secondary btn-sm">Pilih Event</RouterLink>
+      </div>
+
+      <div class="card card-interactive">
+        <h3>Check-in Tamu</h3>
+        <p style="font-size: 0.9rem; color: var(--muted);">
+          Scan QR via scanner USB / kamera atau pencarian manual dengan pantauan kehadiran langsung.
+        </p>
+        <RouterLink to="/events" class="btn btn-accent btn-sm">Pilih Event</RouterLink>
       </div>
     </div>
   </div>

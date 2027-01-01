@@ -1,6 +1,10 @@
 pub mod audit;
 pub mod auth;
+pub mod checkins;
 pub mod events;
 pub mod guests;
 pub mod health;
+pub mod invitations;
+pub mod seating;
 pub mod users;
+pub mod venues;

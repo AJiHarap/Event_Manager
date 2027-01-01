@@ -62,7 +62,8 @@ async function onSubmit() {
         </div>
 
         <button type="submit" class="btn btn-full" :disabled="loading">
-          {{ loading ? 'Memeriksa...' : 'Masuk' }}
+          <span v-if="loading" class="spinner spinner-sm spinner-light"></span>
+          <span>{{ loading ? 'Memeriksa...' : 'Masuk' }}</span>
         </button>
       </form>
 

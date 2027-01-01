@@ -8,6 +8,7 @@ import {
   type ImportGuestResponse,
 } from '../api/client'
 import { useAuthStore } from '../stores/auth'
+import EventTabs from '../components/EventTabs.vue'
 
 const route = useRoute()
 const auth = useAuthStore()
@@ -133,6 +134,7 @@ onMounted(loadAll)
 
 <template>
   <div>
+    <EventTabs :event-id="eventId" />
     <div class="card" style="margin-bottom: 1rem;">
       <div style="display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; align-items: start;">
         <div>

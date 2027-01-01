@@ -6,6 +6,10 @@ import DashboardView from '../views/DashboardView.vue'
 import UsersAdminView from '../views/UsersAdminView.vue'
 import EventSelectView from '../views/EventSelectView.vue'
 import GuestsView from '../views/GuestsView.vue'
+import VenuesView from '../views/VenuesView.vue'
+import SeatingView from '../views/SeatingView.vue'
+import InvitationsView from '../views/InvitationsView.vue'
+import CheckInView from '../views/CheckInView.vue'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -15,6 +19,10 @@ const router = createRouter({
     { path: '/', name: 'dashboard', component: DashboardView },
     { path: '/events', name: 'events', component: EventSelectView },
     { path: '/events/:eventId/guests', name: 'guests', component: GuestsView },
+    { path: '/events/:eventId/seating', name: 'seating', component: SeatingView },
+    { path: '/events/:eventId/invitations', name: 'invitations', component: InvitationsView },
+    { path: '/events/:eventId/check-in', name: 'check-in', component: CheckInView },
+    { path: '/venues', name: 'venues', component: VenuesView, meta: { superAdminOnly: true } },
     { path: '/users', name: 'users', component: UsersAdminView, meta: { superAdminOnly: true } },
   ],
 })
